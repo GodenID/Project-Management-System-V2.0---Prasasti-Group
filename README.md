@@ -236,14 +236,25 @@ Entitas **tidak terikat** tipe project:
 | UI | Vanilla HTML + CSS (`styles.css`, IBM Plex Sans/Mono opsional) |
 | Logika | Vanilla JS, 1 IIFE per halaman (`app.js`, `login.js`, `store.js`) |
 | Data | `localStorage` + `IndexedDB`, chart CSS/SVG hand-made |
-| Test | `npm run check` (lint `node --check` + `node --test`) |
+| Test | `npm run check` (lint + test aturan + test API opsional) |
 | CI | GitHub Actions, Node 22 (`.github/workflows/ci.yml`) |
 
 ```powershell
 npm run lint   # node --check store/app/login.js
-npm run test   # node --test tests/rules.test.js
+npm run test   # test aturan + test API (API otomatis diskip bila env belum ada)
 npm run check  # lint + test
 ```
+
+Uji API gegen server live bersifat opt-in. Set env ini sebelum `npm run test`:
+
+```powershell
+$env:PMS_TEST_API_URL = 'https://<backend-host>'
+$env:PMS_TEST_TOKEN  = '<token admin>'
+# Opsional bila host proxy berbeda:
+$env:PMS_TEST_DOC_HOST = 'docs.prasastigroup.id'
+```
+
+Uji API membuat project dan berkas sementara, lalu menghapusnya di blok `finally`. Jangan pakai token produksi sembarangan.
 
 ---
 

@@ -263,6 +263,11 @@ test('role BOD setara manager, user hanya mengubah project PIC-nya', () => {
   assert.ok(css.includes('.role--bod'));
 });
 
+test('token layanan tidak disimpan sebagai PIC project', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server', 'index.js'), 'utf8');
+  assert.ok(server.includes("if (request.user.id !== 'api') {"));
+});
+
 test('admin bisa menghapus banyak karyawan sekaligus', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   assert.ok(app.includes('data-staff-select-all'));

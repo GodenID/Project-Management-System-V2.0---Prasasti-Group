@@ -284,8 +284,11 @@ app.post('/api/projects', { preHandler: authPreHandler }, async (request, reply)
   );
   const owners = Array.isArray(b.owners) && b.owners.length ? b.owners.slice() : [request.user.id];
   if (request.user.role === 'user' && !owners.includes(request.user.id)) owners.push(request.user.id);
-  for (const uid of owners) {
-    await pool.query('INSERT INTO project_owners (project_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, uid]);
+  // Token layanan bukan akun karyawan, jadi tidak bisa jadi PIC (FK users).
+  if (request.user.id !== 'api') {
+    for (const uid of owners) {
+      await pool.query('INSERT INTO project_owners (project_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, uid]);
+    }
   }
   await pool.query('INSERT INTO audit_log (project_id, by_user, action, detail) VALUES ($1,$2,$3,$4)', [id, request.user.id, 'project.create', b.name]);
   return reply.code(201).send({ id });

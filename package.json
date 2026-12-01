@@ -5,7 +5,7 @@
   "type": "commonjs",
   "scripts": {
     "lint": "node --check store.js && node --check app.js && node --check login.js && echo LINT_OK",
-    "test": "node --test tests/rules.test.js",
+    "test": "node --test tests/rules.test.js tests/api.test.js",
     "check": "npm run lint && npm run test"
   }
 }
