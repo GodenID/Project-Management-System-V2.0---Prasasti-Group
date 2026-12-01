@@ -323,6 +323,29 @@ body:not(.side-open) .sidebar { display: none; }
 .side-me-name { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-me-mail { display: block; font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-me-role { margin-bottom: 10px; }
+
+.server-status {
+  display: inline-flex; align-items: center; gap: 7px;
+  width: 100%; margin-bottom: 10px; padding: 6px 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink-2);
+  font-size: 12px; text-align: left; cursor: pointer;
+}
+.server-status:hover { border-color: var(--line-strong); color: var(--ink); }
+.server-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.server-status[data-state="online"] .server-dot,
+.server-banner[data-state="online"] .server-dot { background: #1c8a5a; }
+.server-status[data-state="offline"] .server-dot,
+.server-banner[data-state="offline"] .server-dot { background: #c0392b; }
+
+.server-banner {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 14px; border-bottom: 1px solid #e7b9b5;
+  background: var(--lost-tint); color: #8c2c25; font-size: 12.5px;
+}
+.server-banner[hidden] { display: none; }
+.server-banner .link-btn { margin-left: auto; }
+
 .side-foot-act { display: flex; gap: 6px; }
 .side-foot-act .btn { flex: 1; }
 .side-label--mini { margin-top: 10px; padding: 0 2px 5px; font-size: 10px; }

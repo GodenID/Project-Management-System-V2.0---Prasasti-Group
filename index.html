@@ -42,6 +42,10 @@
           </span>
         </div>
         <p class="side-me-role"><span class="role" id="me-role"></span></p>
+        <button type="button" class="server-status" id="server-status" data-state="checking" title="Klik untuk cek ulang">
+          <span class="server-dot" aria-hidden="true"></span>
+          <span id="server-status-text">Memeriksa…</span>
+        </button>
         <div class="side-foot-act">
           <button type="button" class="btn btn-sm" data-action="edit-me">Akun saya</button>
           <button type="button" class="btn btn-sm btn-quiet" data-action="logout">Keluar</button>
@@ -82,6 +86,12 @@
         <!-- Tab tahap project, di tengah halaman utama -->
         <nav class="rail" id="rail" aria-label="Tahap project"></nav>
       </header>
+
+      <div class="server-banner" id="server-banner" role="status" hidden>
+        <span class="server-dot" aria-hidden="true"></span>
+        <span id="server-banner-text">Server tidak bisa dijangkau.</span>
+        <button type="button" class="link-btn" id="server-banner-retry">Coba lagi</button>
+      </div>
 
       <main id="view" role="tabpanel" tabindex="-1"></main>
 

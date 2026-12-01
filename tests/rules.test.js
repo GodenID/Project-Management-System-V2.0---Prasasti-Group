@@ -233,6 +233,20 @@ test('upload di form Deal langsung tersimpan', () => {
   assert.match(app, /p\.docs\[slot\] = dealDocs\[slot\];[\s\S]{0,80}save\(\);/);
 });
 
+test('indikator status backend online/offline dengan polling hemat', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const store = loadStoreSource();
+  assert.ok(html.includes('id="server-status"'));
+  assert.ok(html.includes('id="server-banner"'));
+  assert.ok(css.includes('.server-status[data-state="online"]'));
+  assert.ok(css.includes('.server-status[data-state="offline"]'));
+  assert.ok(app.includes('serverOnline === false ? 15000 : 60000'));
+  assert.ok(app.includes('fetch(`${AlurStore.API_BASE}/health`'));
+  assert.ok(store.includes("new CustomEvent('alur:sync-ok')"));
+});
+
 test('role BOD setara manager, user hanya mengubah project PIC-nya', () => {
   const store = loadStoreSource();
   const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');

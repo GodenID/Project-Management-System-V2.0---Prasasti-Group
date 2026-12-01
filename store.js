@@ -987,6 +987,9 @@
           writeJSON(localStorage, KEYS.data, data);
           const res = await api('/api/sync', { method: 'POST', body: ready });
           if (res && res.syncRev) syncRev = Number(res.syncRev);
+          if (typeof global.dispatchEvent === 'function') {
+            global.dispatchEvent(new CustomEvent('alur:sync-ok'));
+          }
           return res;
         })
         .catch(async (err) => {
@@ -1009,6 +1012,7 @@
     ROLES,
     LOGIN_MAX_FAILS,
     API_MODE,
+    API_BASE,
     init,
     ensureSeed,
     ensureRoles,

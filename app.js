@@ -713,6 +713,89 @@
     viewerLoading.hidden = true;
   });
 
+  // Status koneksi ke backend. Poll pelan supaya VPS tidak terbebani.
+  const serverStatusEl = $('#server-status');
+  const serverStatusText = $('#server-status-text');
+  const serverBanner = $('#server-banner');
+  const serverBannerText = $('#server-banner-text');
+  let serverOnline = null;
+  let serverFailures = 0;
+  let serverLatency = 0;
+  let serverCheckedAt = 0;
+  let healthTimer = 0;
+  let healthBusy = false;
+  let pendingSync = 0;
+
+  function renderServerStatus() {
+    if (!AlurStore.API_MODE) {
+      serverStatusEl.dataset.state = 'local';
+      serverStatusText.textContent = 'Mode lokal';
+      serverBanner.hidden = true;
+      return;
+    }
+    const pending = pendingSync ? ` · ${pendingSync} belum terkirim` : '';
+    if (serverOnline === null) {
+      serverStatusEl.dataset.state = 'checking';
+      serverStatusText.textContent = 'Memeriksa…';
+    } else if (serverOnline) {
+      serverStatusEl.dataset.state = 'online';
+      serverStatusText.textContent = `Online · ${serverLatency} ms${pending}`;
+    } else {
+      const ago = Math.max(0, Math.round((Date.now() - serverCheckedAt) / 1000));
+      serverStatusEl.dataset.state = 'offline';
+      serverStatusText.textContent = `Offline · ${ago} dtk lalu${pending}`;
+    }
+    serverBanner.hidden = serverOnline !== false;
+    serverBanner.dataset.state = serverOnline === false ? 'offline' : 'online';
+    if (serverOnline === false) {
+      serverBannerText.textContent = `Server tidak bisa dijangkau. Data lokal masih bisa dibaca.${pending}`;
+    }
+  }
+
+  async function checkServerHealth(manual = false) {
+    if (!AlurStore.API_MODE || healthBusy) return;
+    if (!manual && document.hidden) return;
+    healthBusy = true;
+    const started = Date.now();
+    const ctrl = new AbortController();
+    const abort = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const res = await fetch(`${AlurStore.API_BASE}/health`, {
+        signal: ctrl.signal, cache: 'no-store', headers: { Accept: 'application/json' },
+      });
+      const data = res.ok ? await res.json() : null;
+      if (!data || data.status !== 'ok') throw new Error('health gagal');
+      serverFailures = 0;
+      serverOnline = true;
+    } catch {
+      serverFailures += 1;
+      if (serverFailures >= 2 || manual) serverOnline = false;
+    } finally {
+      clearTimeout(abort);
+      serverLatency = Date.now() - started;
+      serverCheckedAt = Date.now();
+      healthBusy = false;
+      renderServerStatus();
+    }
+  }
+
+  function scheduleHealth() {
+    clearTimeout(healthTimer);
+    if (!AlurStore.API_MODE) return;
+    healthTimer = setTimeout(() => {
+      checkServerHealth().finally(scheduleHealth);
+    }, serverOnline === false ? 15000 : 60000);
+  }
+
+  serverStatusEl.addEventListener('click', () => checkServerHealth(true));
+  $('#server-banner-retry').addEventListener('click', () => checkServerHealth(true));
+  window.addEventListener('alur:sync-error', () => { pendingSync += 1; renderServerStatus(); });
+  window.addEventListener('alur:sync-ok', () => { pendingSync = 0; renderServerStatus(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(healthTimer);
+    else checkServerHealth(true).finally(scheduleHealth);
+  });
+
   // Pilihan form yang berasal dari master data: dibangun ulang tiap master berubah.
   function renderMasterOptions() {
     const selSrc = $('#f-source').value;
@@ -5245,5 +5328,7 @@
     toast(`${rows.length} project contoh dimuat.`, { tone: 'ok' });
   }
 
+  renderServerStatus();
+  checkServerHealth(true).finally(scheduleHealth);
   render();
 })();
