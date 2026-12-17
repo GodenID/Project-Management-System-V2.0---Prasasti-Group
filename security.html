@@ -28,9 +28,9 @@
   </header>
 
   <main class="legal-main">
-    <p class="legal-kicker mono">Legal · Terakhir diperbarui 24 November 2026</p>
+    <p class="legal-kicker mono">Legal &bull; Terakhir diperbarui 17 Desember 2026</p>
     <h1 class="legal-title">Kebijakan Keamanan Informasi</h1>
-    <p class="legal-lead">Kebijakan ini mengatur cara pengguna menjaga keamanan data di Project Management System Prasasti Group. Aplikasi berjalan di browser perangkat pengguna, bukan di server, sehingga keamanan perangkat dan profil browser menjadi tanggung jawab pengguna.</p>
+    <p class="legal-lead">Kebijakan ini mengatur cara pengguna menjaga keamanan data di Project Management System Prasasti Group. Aplikasi menggunakan frontend web dan backend API server, sehingga keamanan akun, perangkat, dan kepatuhan proses tetap menjadi tanggung jawab pengguna dan pengelola sistem.</p>
 
     <section class="legal-sec">
       <h2>1. Prinsip utama</h2>
@@ -44,28 +44,28 @@
 
     <section class="legal-sec">
       <h2>2. Tempat data disimpan</h2>
-      <p>Metadata akun, project, dan client tersimpan di <b>localStorage</b> browser. Berkas dokumen tersimpan di <b>IndexedDB</b> pada perangkat yang sama. Tidak ada server Prasasti Group yang menyimpan salinan data ini. Membersihkan data situs, menghapus profil browser, mengganti perangkat, atau kerusakan perangkat dapat menghilangkan data secara permanen.</p>
-      <p>Beberapa tab browser yang membuka alamat yang sama dapat saling sinkron, tetapi perangkat berbeda tidak saling bertukar data. Jangan menganggap aplikasi ini sebagai penyimpanan utama satu-satunya.</p>
+      <p>Data operasional utama (akun, project, client, riwayat, metadata dokumen) disimpan di <b>database server</b> melalui backend API. Berkas dokumen disimpan di <b>penyimpanan objek (S3-compatible storage)</b>. Browser dapat menyimpan <b>cache lokal</b> dan token/sesi login untuk kebutuhan akses. Karena data utama ada di server, perubahan yang tersinkron dapat terlihat di perangkat lain yang login dengan akses yang sah.</p>
     </section>
 
     <section class="legal-sec">
       <h2>3. Akun dan sesi</h2>
       <ul class="legal-list">
-        <li>Sesi <b>tidak berhenti otomatis</b> karena waktu. Keluar terjadi saat Anda menekan tombol Keluar atau saat Admin menonaktifkan akun.</li>
-        <li>Setelah lima kali gagal masuk dalam 5 menit, form login dikunci sementara.</li>
-        <li>Selalu klik <b>Keluar</b> bila selesai memakai perangkat bersama. Menutup tab mengakhiri sesi bila "Tetap masuk" tidak dicentang.</li>
+        <li>Gunakan username/password yang kuat dan rahasiakan kredensial Anda.</li>
+        <li>Selalu klik <b>Keluar</b> setelah selesai, terutama pada perangkat bersama.</li>
+        <li>Token/sesi login digunakan untuk akses API; jangan menyalin atau membagikannya.</li>
+        <li>Admin dapat menonaktifkan akun yang tidak lagi berhak mengakses sistem.</li>
         <li>Lihat juga <a href="account.html">Kebijakan Akun &amp; Password</a>.</li>
       </ul>
     </section>
 
     <section class="legal-sec">
       <h2>4. Cadangan dan pemulihan</h2>
-      <p>Admin dapat mengekspor seluruh data dan berkas ke satu file backup JSON lewat tombol <b>Backup Data</b> di sidebar. Simpan file backup di lokasi yang diizinkan perusahaan dan uji pemulihannya secara berkala. Backup yang tidak diuji tidak dapat diandalkan.</p>
+      <p>Admin dapat mengekspor/backup data sesuai fitur yang tersedia. Selain itu, pengelola sistem perlu memastikan backup database dan penyimpanan dokumen dilakukan secara berkala dan diuji pemulihannya. Backup yang tidak diuji tidak dapat diandalkan.</p>
     </section>
 
     <section class="legal-sec">
       <h2>5. Batasan perlindungan</h2>
-      <p>Hak akses dan validasi di aplikasi ini ditegakkan di sisi klien. Orang yang menguasai perangkat dan profil browser secara teknis dapat melihat data lokalnya. Karena itu, gunakan akun sistem operasi yang terlindungi dan jangan memasang ekstensi browser yang tidak dipercaya.</p>
+      <p>Sistem menggunakan autentikasi backend dan kontrol akses berbasis role, namun tidak ada sistem yang sepenuhnya bebas risiko. Keamanan bergantung pada konfigurasi server, manajemen kredensial, pembaruan sistem, dan perilaku pengguna. Laporkan potensi celah atau akses tidak wajar ke Admin/pengelola sistem.</p>
     </section>
 
     <section class="legal-sec">
