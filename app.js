@@ -1336,7 +1336,6 @@
       { h: 'Proses QL', kind: 'num', total: 1, get: (r) => r.ql },
       { h: 'Deal', kind: 'num', total: 1, get: (r) => r.deal },
       { h: 'Tidak Deal', kind: 'num', total: 1, get: (r) => r.lost },
-      { h: 'Closing Rate', kind: 'pct', get: (r) => (r.rate === null ? '' : r.rate) },
       { h: 'Nilai Deal', kind: 'rp', total: 1, get: (r) => r.value },
     ], scopedTeam.map((u) => {
       const mine = aliveProjects().filter((p) => (p.owners || []).includes(u.id));
@@ -1403,7 +1402,6 @@
           ['Proses QL (periode)', n.ql, 'num'],
           ['Deal (periode)', n.deal, 'num'],
           ['Tidak Deal (periode)', n.lost, 'num'],
-          ['Closing Rate', done ? `${Math.round((n.deal / done) * 100)}%` : '—', 'text'],
           ['Total Nilai Deal (periode)', dealValue, 'rp'],
           ['Rata-rata Nilai Deal', dealInPeriod.length ? Math.round(dealValue / dealInPeriod.length) : 0, 'rp'],
           ['Total Project (saat ini, semua tahap)', aliveProjects().length, 'num'],
@@ -1637,7 +1635,6 @@
     const conv = [
       ['Lead → Proses QL', n.lead ? Math.round((n.ql / n.lead) * 100) : 0],
       ['Proses QL → Deal', n.ql ? Math.round((n.deal / n.ql) * 100) : 0],
-      ['Closing rate', done ? Math.round((n.deal / done) * 100) : 0],
     ];
 
     const kinds = LEAD_KINDS.map((k) => ({
@@ -1736,7 +1733,6 @@
             <th class="c-num">Proses QL</th>
             <th class="c-num">Deal</th>
             <th class="c-num">Tidak Deal</th>
-            <th class="c-rate">Closing rate</th>
             <th class="c-offer">Nilai deal</th>
           </tr></thead>
           <tbody>${rows.map((r) => `
@@ -1755,11 +1751,6 @@
               <td class="c-num" data-th="Proses QL"><span class="num">${r.ql}</span></td>
               <td class="c-num" data-th="Deal"><span class="num${r.deal ? ' is-paid' : ''}">${r.deal}</span></td>
               <td class="c-num" data-th="Tidak Deal"><span class="num">${r.lost}</span></td>
-              <td class="c-rate" data-th="Closing rate">${r.rate === null
-    ? '<span class="muted">—</span>'
-    : `<span class="rep-rate"><span class="rep-rate-num mono">${r.rate}%</span>
-         <span class="rep-mini"><span class="rep-mini-fill" style="width:${r.rate}%;background:var(--deal)"></span></span>
-         <span class="t-sub">${r.deal} dari ${r.done} selesai</span></span>`}</td>
               <td class="c-offer" data-th="Nilai deal"><span class="mono${r.value ? '' : ' muted'}">${esc(rpShort(r.value))}</span></td>
             </tr>`).join('')}</tbody>
         </table>
@@ -1833,23 +1824,6 @@
     { label: 'Cold', value: coldOpen.length, color: '#4a7ba8' },
   ], String(openIn.length), 'terbuka')}
         </section>
-
-        <section class="panel panel--wide">
-          <h2 class="panel-title">Closing rate menurut jenis lead</h2>
-          <p class="panel-sub">Dari lead yang sudah selesai, berapa persen yang jadi Deal.</p>
-          <ul class="rep-kind">${byKind.map((k) => `
-            <li>
-              <span class="rep-kind-head">
-                <span class="tag tag--${k.label.toLowerCase()}">${esc(k.label)}</span>
-                <span class="rep-kind-rate">${k.rate === null ? '—' : `${k.rate}%`}</span>
-              </span>
-              <span class="rep-bar-track">
-                <span class="rep-bar-fill" style="width:${k.rate || 0}%;background:${k.color}"></span>
-              </span>
-              <span class="rep-kind-sub">${k.all} lead masuk · ${k.won} Deal dari ${k.closed} selesai</span>
-            </li>`).join('')}</ul>
-        </section>
-      </div>
 
       <section class="panel">
         <h2 class="panel-title">Nilai deal per tipe project</h2>
