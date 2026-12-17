@@ -70,7 +70,7 @@ npx serve .
 ### Backend (live di Coolify)
 
 - Service: `prasasti-pms-api` — Fastify + PostgreSQL 18.
-- URL: `http://fmeicjglxkhqtocfnft9nchn.165.101.18.134.sslip.io`
+- URL: `https://api-pms.prasastigroup.id`
 - Health: `GET /api/health`
 - Database: `postgresql:18-alpine` di project Coolify `PMSv2`, environment `production`.
 - Endpoint penting: `POST /api/auth/login`, `GET /api/projects`, `POST /api/projects`, `POST /api/numbers/ql`, `POST /api/numbers/po`, `GET /api/projects/:id/numbers`.
