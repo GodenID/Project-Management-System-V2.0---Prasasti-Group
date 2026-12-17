@@ -2040,6 +2040,11 @@
     return `<p class="search-note">${count} hasil untuk “${esc(q)}”<button type="button" class="link-btn" data-action="clear-search">Hapus pencarian</button></p>`;
   }
 
+  function mineNoteHtml() {
+    if (!ui.list.filters.mine) return '';
+    return `<p class="search-note"><b>Mode aktif:</b> Project milik saya (${esc(user.name)}). Hanya project yang Anda pegang sebagai PIC yang ditampilkan. <button type="button" class="link-btn" data-action="toggle-mine">Tampilkan semua project</button></p>`;
+  }
+
   function allView() {
     if (!aliveProjects().length) return onboarding();
     const items = visible();
@@ -2050,7 +2055,7 @@
     return `<header class="view-head">
         <h1 class="view-title">Semua Project</h1>
         <p class="view-desc">Seluruh project di empat tahap. Gunakan filter dan urutan untuk data besar.</p>
-      </header>${searchNote(items.length)}${filterBar(null)}${body}`;
+      </header>${mineNoteHtml()}${searchNote(items.length)}${filterBar(null)}${body}`;
   }
 
   function onboarding() {
@@ -2112,7 +2117,7 @@
       const pg = paginate(items, ui.list);
       body = table(pg.items, { stage: k }) + pagerHtml(ui.list, pg.total, pg.pages, 'project');
     }
-    return `<section class="stage">${head}${searchNote(items.length)}${all.length ? filterBar(k) : ''}${body}</section>`;
+    return `<section class="stage">${head}${mineNoteHtml()}${searchNote(items.length)}${all.length ? filterBar(k) : ''}${body}</section>`;
   }
 
   // ----- Tabel project -----
