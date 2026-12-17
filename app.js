@@ -1744,10 +1744,7 @@
                 </span>
               </td>
               <td class="c-role" data-th="Role"><span class="role role--${r.u.role}">${esc(ROLE_LABEL[r.u.role])}</span></td>
-              <td class="c-num" data-th="Lead Masuk">
-                <span class="num${r.lead ? ' num--on' : ''}">${r.lead}</span>
-                <span class="rep-mini"><span class="rep-mini-fill" style="width:${(r.lead / top) * 100}%"></span></span>
-              </td>
+              <td class="c-num" data-th="Lead Masuk"><span class="num${r.lead ? ' num--on' : ''}">${r.lead}</span></td>
               <td class="c-num" data-th="Proses QL"><span class="num">${r.ql}</span></td>
               <td class="c-num" data-th="Deal"><span class="num${r.deal ? ' is-paid' : ''}">${r.deal}</span></td>
               <td class="c-num" data-th="Tidak Deal"><span class="num">${r.lost}</span></td>
