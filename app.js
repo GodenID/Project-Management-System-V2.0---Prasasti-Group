@@ -333,7 +333,9 @@
   // beserta dokumennya supaya bisa dipulihkan. Hapus permanen hanya Admin.
   const alive = (p) => !p.deletedAt;
   const trashed = (p) => Boolean(p.deletedAt);
-  const aliveProjects = () => db.projects.filter(alive);
+  const isProjectMine = (p) => Boolean(user && (p.owners || []).includes(user.id));
+  const mineFilter = (p) => !ui.list.filters.mine || isProjectMine(p);
+  const aliveProjects = () => db.projects.filter((p) => alive(p) && mineFilter(p));
   const trashedProjects = () => db.projects.filter(trashed);
 
   // Indeks lookup: hindari Array.find berulang saat 5000+ project/client.
@@ -408,7 +410,7 @@
     // Pagination serverless: render hanya sehalaman baris, data tetap difilter penuh.
     list: {
       page: 1, perPage: 50, sortKey: 'changed', sortDir: -1,
-      filters: { stage: '', lead: '', type: '', subtype: '', entity: '', owner: '', qlStatus: '', docs: '', from: '', to: '' },
+      filters: { stage: '', lead: '', type: '', subtype: '', entity: '', owner: '', qlStatus: '', docs: '', from: '', to: '', mine: false },
     },
     clientList: { page: 1, perPage: 50, sortKey: 'projects', sortDir: -1, status: '' },
     trashList: { page: 1, perPage: 50 },
@@ -453,7 +455,7 @@
   loadUiPrefs();
 
   const find = (id) => projectIndex.get(id) || null;
-  const byStage = (k) => db.projects.filter((p) => p.stage === k && alive(p));
+  const byStage = (k) => db.projects.filter((p) => p.stage === k && alive(p) && mineFilter(p));
   const daysIn = (p) => Math.max(0, Math.floor((Date.now() - Date.parse(p.stageChangedAt)) / DAY));
   // Umur di tahap: 3 hari kuning, 7 hari merah. Tanpa target pindah.
   const stageAgeTone = (p) => {
@@ -538,7 +540,7 @@
   const clientOf = (p) => clientById(p.clientId) || NO_CLIENT;
   const normName = (s) => String(s || '').trim().toLowerCase();
   const clientByName = (name) => clientNameIndex.get(normName(name)) || null;
-  const projectsOfClient = (id) => (clientProjects.get(id) || []).filter(alive);
+  const projectsOfClient = (id) => (clientProjects.get(id) || []).filter((p) => alive(p) && mineFilter(p));
 
   function newClientId() {
     let id;
@@ -729,26 +731,28 @@
   function renderServerStatus() {
     if (!AlurStore.API_MODE) {
       serverStatusEl.dataset.state = 'local';
-      serverStatusText.textContent = 'Mode lokal';
+      serverStatusText.textContent = 'Server: Mode lokal';
       serverBanner.hidden = true;
+      serverStatusEl.title = 'Mode lokal (tanpa API)';
       return;
     }
-    const pending = pendingSync ? ` · ${pendingSync} belum terkirim` : '';
     if (serverOnline === null) {
       serverStatusEl.dataset.state = 'checking';
-      serverStatusText.textContent = 'Memeriksa…';
+      serverStatusText.textContent = 'Server: Mengecek...';
+      serverStatusEl.title = 'Mengecek status server...';
     } else if (serverOnline) {
       serverStatusEl.dataset.state = 'online';
-      serverStatusText.textContent = `Online · ${serverLatency} ms${pending}`;
+      serverStatusText.textContent = 'Server: Online';
+      serverStatusEl.title = serverLatency ? `Respon: ${serverLatency} ms (klik untuk cek ulang)` : 'Klik untuk cek respon server';
     } else {
-      const ago = Math.max(0, Math.round((Date.now() - serverCheckedAt) / 1000));
       serverStatusEl.dataset.state = 'offline';
-      serverStatusText.textContent = `Offline · ${ago} dtk lalu${pending}`;
+      serverStatusText.textContent = 'Server: Offline';
+      serverStatusEl.title = 'Server tidak terjangkau (klik untuk cek ulang)';
     }
     serverBanner.hidden = serverOnline !== false;
     serverBanner.dataset.state = serverOnline === false ? 'offline' : 'online';
     if (serverOnline === false) {
-      serverBannerText.textContent = `Server tidak bisa dijangkau. Data lokal masih bisa dibaca.${pending}`;
+      serverBannerText.textContent = 'Server tidak bisa dijangkau. Data lokal masih bisa dibaca.';
     }
   }
 
@@ -787,7 +791,12 @@
     }, serverOnline === false ? 15000 : 60000);
   }
 
-  serverStatusEl.addEventListener('click', () => checkServerHealth(true));
+  serverStatusEl.addEventListener('click', async () => {
+    await checkServerHealth(true);
+    if (!AlurStore.API_MODE) return;
+    if (serverOnline) toast(`Server online · respon ${serverLatency} ms`, { tone: 'ok' });
+    else toast('Server offline / tidak bisa dijangkau.', { tone: 'warn' });
+  });
   $('#server-banner-retry').addEventListener('click', () => checkServerHealth(true));
   window.addEventListener('alur:sync-error', () => { pendingSync += 1; renderServerStatus(); });
   window.addEventListener('alur:sync-ok', () => { pendingSync = 0; renderServerStatus(); });
@@ -1108,19 +1117,34 @@
   };
 
   function colWidth(values, header, kind) {
-    if (kind === 'rp') return 18;
-    if (kind === 'date') return 14;
-    if (kind === 'num') return 13;
+    if (kind === 'rp') {
+      const max = Math.max(String(header || '').length, ...values.map((v) => String(Number(v) || 0).length + 4), 10);
+      return Math.min(24, Math.max(16, max + 2));
+    }
+    if (kind === 'date') return Math.max(String(header || '').length + 2, 16);
+    if (kind === 'num') {
+      const max = Math.max(String(header || '').length, ...values.map((v) => String(v ?? '').length), 6);
+      return Math.min(18, Math.max(12, max + 2));
+    }
+    if (kind === 'pct') return Math.max(String(header || '').length + 2, 14);
     let max = String(header || '').length;
-    values.forEach((v) => { max = Math.max(max, String(v ?? '').length); });
-    return Math.min(46, Math.max(12, max + 2));
+    values.forEach((v) => {
+      const s = String(v ?? '').trim();
+      const longest = s.split(/\r?\n/).reduce((m, line) => Math.max(m, line.length), 0);
+      max = Math.max(max, longest);
+    });
+    return Math.min(60, Math.max(14, max + 2));
   }
 
   // Sheet data: baris 1 judul, 2 metadata, 3 kosong, 4 header, 5.. data, terakhir TOTAL bila ada kolom total.
   // columns: [{h, kind:'text|rp|num|date|pct', total?, get(row)}]
   function sheetXml({ title, subtitle, columns, rows, tabColor }) {
     const lastCol = colLetter(columns.length);
-    const widths = columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w || colWidth(rows.map((r) => c.get(r)), c.h, c.kind)}" customWidth="1"/>`).join('');
+    const widths = columns.map((c, i) => {
+      const auto = colWidth(rows.map((r) => c.get(r)), c.h, c.kind);
+      const w = c.w ? Math.max(c.w, auto) : auto;
+      return `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`;
+    }).join('');
     const sCell = (ref, style, v) => `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
     let out = `<row r="1" ht="24" customHeight="1">${sCell(`A1`, 1, title)}</row>`;
     out += `<row r="2" ht="15" customHeight="1">${sCell('A2', 2, subtitle)}</row><row r="3" ht="6" customHeight="1"/>`;
@@ -1130,15 +1154,17 @@
       out += `<row r="${rn}">${columns.map((c, i) => {
         const ref = `${colLetter(i + 1)}${rn}`;
         const v = c.get(r);
+        const emptyText = '-';
         if (v === '' || v === null || v === undefined) {
           const st = zebra ? 4 : 5;
-          return `<c r="${ref}" s="${st}"/>`;
+          return sCell(ref, st, emptyText);
         }
         if (c.kind === 'rp') return `<c r="${ref}" s="${zebra ? 7 : 6}"><v>${Number(v) || 0}</v></c>`;
         if (c.kind === 'num') return `<c r="${ref}" s="${zebra ? 9 : 8}"><v>${Number(v) || 0}</v></c>`;
         if (c.kind === 'pct') return `<c r="${ref}" s="12"><v>${(Number(v) || 0) / 100}</v></c>`;
-        if (c.kind === 'date') { const s = excelSerial(v); return s === '' ? `<c r="${ref}" s="${zebra ? 4 : 5}"/>` : `<c r="${ref}" s="${zebra ? 11 : 10}"><v>${s}</v></c>`; }
-        return sCell(ref, zebra ? 4 : 5, v);
+        if (c.kind === 'date') { const s = excelSerial(v); return s === '' ? sCell(ref, zebra ? 4 : 5, emptyText) : `<c r="${ref}" s="${zebra ? 11 : 10}"><v>${s}</v></c>`; }
+        const text = String(v).trim() === '' ? emptyText : v;
+        return sCell(ref, zebra ? 4 : 5, text);
       }).join('')}</row>`;
     });
     let totalRow = '';
@@ -1147,8 +1173,8 @@
       totalRow = `<row r="${rn}">${columns.map((c, i) => {
         const ref = `${colLetter(i + 1)}${rn}`;
         if (i === 0) return sCell(ref, 13, 'TOTAL');
-        if (!c.total) return `<c r="${ref}" s="13"/>`;
-        const sum = rows.reduce((s, r) => s + (Number(c.get(r)) || 0), 0);
+        if (!c.total) return sCell(ref, 13, '-');
+        const sum = rows.reduce((acc, row) => acc + (Number(c.get(row)) || 0), 0);
         return `<c r="${ref}" s="${c.kind === 'rp' ? 14 : 15}"><v>${sum}</v></c>`;
       }).join('')}</row>`;
     }
@@ -1245,8 +1271,12 @@
     const period = !from && !to ? 'Semua waktu'
       : `${from ? dFull.format(parseDay(from)) : 'awal'} - ${to ? dFull.format(parseDay(to)) : 'sekarang'}`;
     const stamp = new Date();
-    const meta = `Periode: ${period}  •  Diekspor: ${dTime.format(stamp)} oleh ${user.name} (${ROLE_LABEL[user.role]})`;
+    const mineOn = Boolean(ui.list.filters.mine);
+    const scopeLabel = mineOn ? `  •  Scope: Project milik ${user.name}` : '';
+    const meta = `Periode: ${period}  •  Diekspor: ${dTime.format(stamp)} oleh ${user.name} (${ROLE_LABEL[user.role]})${scopeLabel}`;
     const inPeriod = (p, stage) => enteredIn(p, stage, from, to);
+    const scopedTeam = mineOn ? team.filter((u) => u.id === user.id) : team;
+    const scopedClients = mineOn ? db.clients.filter((c) => projectsOfClient(c.id).length) : db.clients;
 
     const projectCols = [
       { h: 'ID Project', w: 14, get: (p) => p.id },
@@ -1308,7 +1338,7 @@
       { h: 'Tidak Deal', kind: 'num', total: 1, get: (r) => r.lost },
       { h: 'Closing Rate', kind: 'pct', get: (r) => (r.rate === null ? '' : r.rate) },
       { h: 'Nilai Deal', kind: 'rp', total: 1, get: (r) => r.value },
-    ], team.map((u) => {
+    ], scopedTeam.map((u) => {
       const mine = aliveProjects().filter((p) => (p.owners || []).includes(u.id));
       const c = {}; ORDER.forEach((k) => { c[k] = mine.filter((p) => enteredIn(p, k, from, to)).length; });
       const done = c.deal + c.lost;
@@ -1344,7 +1374,7 @@
       { h: 'Total Nilai Deal', kind: 'rp', total: 1, get: (r) => r.value },
       { h: 'Terakhir Aktif', kind: 'date', get: (r) => r.last },
       { h: 'Catatan', w: 30, get: (r) => r.c.notes || '—' },
-    ], db.clients.map((c) => {
+    ], scopedClients.map((c) => {
       const mine = projectsOfClient(c.id);
       const count = {}; ORDER.forEach((k) => { count[k] = mine.filter((p) => p.stage === k).length; });
       return { c, mine, count, value: mine.filter((p) => p.stage === 'deal').reduce((s, p) => s + dealOf(p), 0),
@@ -1377,17 +1407,17 @@
           ['Total Nilai Deal (periode)', dealValue, 'rp'],
           ['Rata-rata Nilai Deal', dealInPeriod.length ? Math.round(dealValue / dealInPeriod.length) : 0, 'rp'],
           ['Total Project (saat ini, semua tahap)', aliveProjects().length, 'num'],
-          ['Total Client', db.clients.length, 'num'],
-          ['Total Karyawan', team.length, 'num'],
+          ['Total Client', scopedClients.length, 'num'],
+          ['Total Karyawan', scopedTeam.length, 'num'],
         ],
         sheetList: [
           ['Semua Project', 'Seluruh project, keadaan saat ini', aliveProjects().length],
           ...ORDER.map((k) => [STAGES[k].label, `Project tahap ${STAGES[k].label}, keadaan saat ini`, byStage(k).length]),
           ['Ringkasan per Tahap', 'Masuk periode vs keadaan saat ini', ORDER.length],
-          ['Kinerja Sales', 'Per karyawan, periode terpilih', team.length],
+          ['Kinerja Sales', 'Per karyawan, periode terpilih', scopedTeam.length],
           ['Per Sumber / Jenis / Tipe / Kategori / Entitas', '5 sheet: jumlah lead masuk periode, per dimensi', 5],
           ['Deal per Tipe / Kategori / Entitas', '3 sheet: nilai deal periode, per dimensi', 3],
-          ['Clients', 'Database client + nilai deal', db.clients.length],
+          ['Clients', 'Database client + nilai deal', scopedClients.length],
           ['Riwayat Tahap', 'Semua perpindahan tahap', aliveProjects().reduce((s, p) => s + p.history.length, 0)],
         ],
       }),
@@ -1543,10 +1573,15 @@
       ['30', '30 hari'], ['90', '90 hari'], ['year', 'Tahun ini'], ['all', 'Semua'],
     ];
 
+    const mineNote = ui.list.filters.mine
+      ? `<p class=\"search-note\"><b>Mode aktif:</b> Project milik saya (${esc(user.name)}). Laporan &amp; export Excel hanya menampilkan project yang Anda pegang. <button type=\"button\" class=\"link-btn\" data-action=\"toggle-mine\">Tampilkan semua project</button></p>`
+      : '';
+
     const head = `<header class="view-head">
       <p class="stage-kicker mono">Laporan</p>
       <h1 class="view-title">${icon('chart', 'title-ic')}Laporan</h1>
       <p class="view-desc">Dihitung dari riwayat perpindahan tahap, jadi angka tiap periode mengikuti kapan project benar-benar masuk tahap tersebut.</p>
+      ${mineNote}
     </header>
 
     <div class="rep-filter">
@@ -1888,6 +1923,7 @@
       if (stage && p.stage !== stage) return false;
       if (!stage && f.stage && p.stage !== f.stage) return false;
       if (!matches(p, q)) return false;
+      if (f.mine && !isProjectMine(p)) return false;
       if (f.lead && p.lead !== f.lead) return false;
       if (f.type && p.type !== f.type) return false;
       if (f.subtype && p.subtype !== f.subtype) return false;
@@ -1938,12 +1974,13 @@
       <option value="">Semua</option>${opts.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
     const subs = subtypeOptions();
     return `<section class="list-tools" aria-label="Filter dan urutan project">
+      <button type="button" class="btn btn-sm${f.mine ? ' btn-primary' : ''}" data-action="toggle-mine" aria-pressed="${f.mine ? 'true' : 'false'}">Project milik saya</button>
       ${stage ? '' : sel('stage', 'Tahap', ORDER.map((k) => [k, STAGES[k].label]), f.stage)}
       ${sel('lead', 'Jenis lead', LEAD_KINDS.map((k) => [k.id, k.label]), f.lead)}
       ${sel('type', 'Tipe project', PROJECT_TYPES.map((t) => [t.name, t.name]), f.type)}
       ${subs.length ? sel('subtype', 'Kategori', subs.map((s) => [s, s]), f.subtype) : ''}
       ${sel('entity', 'Entitas', ENTITIES.map((e) => [e.code, `${e.code} - ${e.name}`]), f.entity)}
-      ${sel('owner', 'PIC project', team.map((u) => [u.id, u.name]), f.owner)}
+      ${f.mine ? '' : sel('owner', 'PIC project', team.map((u) => [u.id, u.name]), f.owner)}
       ${sel('qlStatus', 'Status QL', QL_STATUS.map((s) => [s.id, s.label]), f.qlStatus)}
       ${sel('docs', 'Dokumen', [['complete', 'Lengkap'], ['incomplete', 'Belum lengkap']], f.docs)}
       <label class="flt"><span>Dibuat dari</span><input type="date" id="from" data-filter="from" value="${esc(f.from)}"></label>
@@ -4861,8 +4898,14 @@
         ui.list.page = 1; saveUiPrefs(); renderView();
       }
       else if (a === 'reset-filters') {
-        ui.list.filters = { stage: '', lead: '', type: '', subtype: '', entity: '', owner: '', qlStatus: '', docs: '', from: '', to: '' };
+        ui.list.filters = { stage: '', lead: '', type: '', subtype: '', entity: '', owner: '', qlStatus: '', docs: '', from: '', to: '', mine: false };
         ui.list.sortKey = 'changed'; ui.list.sortDir = -1; ui.list.perPage = 50;
+        ui.list.page = 1; saveUiPrefs(); renderView();
+      }
+      else if (a === 'toggle-mine') {
+        ui.list.filters.mine = !ui.list.filters.mine;
+        // Saat mode "milik saya" aktif, filter PIC manual jadi redundan.
+        if (ui.list.filters.mine) ui.list.filters.owner = '';
         ui.list.page = 1; saveUiPrefs(); renderView();
       }
       else if (a === 'pick-history') { ui.query = act.dataset.q; searchEl.value = act.dataset.q; ui.list.page = 1; ui.clientList.page = 1; renderView(); }
