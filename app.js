@@ -411,6 +411,7 @@
     list: {
       page: 1, perPage: 50, sortKey: 'changed', sortDir: -1,
       filters: { stage: '', lead: '', type: '', subtype: '', entity: '', owner: '', qlStatus: '', docs: '', from: '', to: '', mine: false },
+      exportPeriod: { mode: 'all', month: new Date().toISOString().slice(0, 7), year: String(new Date().getFullYear()) },
     },
     clientList: { page: 1, perPage: 50, sortKey: 'projects', sortDir: -1, status: '' },
     trashList: { page: 1, perPage: 50 },
@@ -1429,13 +1430,43 @@
         toast('Aktifkan "Project milik saya" dulu untuk export project Anda.', { tone: 'warn' });
         return;
       }
-      const mine = aliveProjects().slice().sort((a, b) => {
+      const ep = ui.list.exportPeriod || { mode: 'all', month: '', year: '' };
+      let from = '';
+      let to = '';
+      let periodLabel = 'Semua waktu';
+      if (ep.mode === 'month' && ep.month) {
+        const [y, m] = ep.month.split('-').map(Number);
+        if (y && m) {
+          const last = new Date(y, m, 0).getDate();
+          from = `${ep.month}-01`;
+          to = `${ep.month}-${String(last).padStart(2, '0')}`;
+          const monthName = new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+          periodLabel = `Bulanan: ${monthName}`;
+        }
+      } else if (ep.mode === 'year' && ep.year) {
+        const y = String(ep.year).replace(/\D/g, '').slice(0, 4);
+        if (y) {
+          from = `${y}-01-01`;
+          to = `${y}-12-31`;
+          periodLabel = `Tahunan: ${y}`;
+        }
+      }
+      const inRange = (p) => {
+        if (!from && !to) return true;
+        const day = dayOf(p.createdAt || p.stageChangedAt);
+        if (!day) return false;
+        if (from && day < from) return false;
+        if (to && day > to) return false;
+        return true;
+      };
+
+      const mine = aliveProjects().filter(inRange).slice().sort((a, b) => {
         const da = a.createdAt || a.stageChangedAt || '';
         const dbb = b.createdAt || b.stageChangedAt || '';
         return String(da).localeCompare(String(dbb)); // lama teratas, terbaru bawah
       });
       const stamp = new Date();
-      const meta = `Project milik: ${user.name} (${ROLE_LABEL[user.role] || user.role})  •  Diekspor: ${dTime.format(stamp)}  •  Urutan: data lama ke terbaru`;
+      const meta = `Project milik: ${user.name} (${ROLE_LABEL[user.role] || user.role})  •  Periode: ${periodLabel}  •  Diekspor: ${dTime.format(stamp)}  •  Urutan: data lama ke terbaru`;
       const cols = [
         { h: 'No', w: 6, get: (r) => r.__rowNo },
         { h: 'ID Project', w: 14, get: (p) => p.id || '-' },
@@ -1476,6 +1507,7 @@
       const summaryRows = [
         { label: 'Nama', value: user.name || '-' },
         { label: 'Role', value: ROLE_LABEL[user.role] || user.role || '-' },
+        { label: 'Periode Export', value: periodLabel },
         { label: 'Tanggal Export', value: dTime.format(stamp) },
         { label: 'Urutan Data', value: 'Data lama teratas, data terbaru paling bawah' },
         { label: 'Total Project (milik saya)', value: String(mine.length) },
@@ -1498,7 +1530,7 @@
 
       const safeName = String(user.name || 'user').replace(/[\\/:*?"<>|]+/g, '-').trim();
       downloadBlob(buildWorkbook(sheets), `Project-Milik-Saya-${safeName}-${todayISO()}.xlsx`);
-      toast(`Excel project milik saya diekspor (${mine.length} project).`, { tone: 'ok' });
+      toast(`Excel project milik saya diekspor (${mine.length} project). Periode: ${periodLabel}.`, { tone: 'ok' });
     } catch (err) {
       console.error('Export project milik saya gagal:', err);
       toast(`Gagal export Excel: ${err && err.message ? err.message : 'kesalahan tidak dikenal'}.`, { tone: 'warn' });
@@ -2116,7 +2148,15 @@
     const subs = subtypeOptions();
     return `<section class="list-tools" aria-label="Filter dan urutan project">
       <button type="button" class="btn btn-sm${f.mine ? ' btn-primary' : ''}" data-action="toggle-mine" aria-pressed="${f.mine ? 'true' : 'false'}">Project milik saya</button>
-      ${f.mine ? `<button type="button" class="btn btn-sm" data-action="export-my-projects">${icon('download')}Export Excel (Project Saya)</button>` : ''}
+      ${f.mine ? `
+      <label class="flt"><span>Periode export</span><select id="my-export-mode" data-export-period="mode">
+        <option value="all"${ui.list.exportPeriod.mode === 'all' ? ' selected' : ''}>Semua waktu</option>
+        <option value="month"${ui.list.exportPeriod.mode === 'month' ? ' selected' : ''}>Bulanan</option>
+        <option value="year"${ui.list.exportPeriod.mode === 'year' ? ' selected' : ''}>Tahunan</option>
+      </select></label>
+      ${ui.list.exportPeriod.mode === 'month' ? `<label class="flt"><span>Bulan</span><input type="month" id="my-export-month" data-export-period="month" value="${esc(ui.list.exportPeriod.month || '')}"></label>` : ''}
+      ${ui.list.exportPeriod.mode === 'year' ? `<label class="flt"><span>Tahun</span><input type="number" id="my-export-year" data-export-period="year" min="2000" max="2100" step="1" value="${esc(ui.list.exportPeriod.year || String(new Date().getFullYear()))}"></label>` : ''}
+      <button type="button" class="btn btn-sm" data-action="export-my-projects">${icon('download')}Export Excel (Project Saya)</button>` : ''}
       ${stage ? '' : sel('stage', 'Tahap', ORDER.map((k) => [k, STAGES[k].label]), f.stage)}
       ${sel('lead', 'Jenis lead', LEAD_KINDS.map((k) => [k.id, k.label]), f.lead)}
       ${sel('type', 'Tipe project', PROJECT_TYPES.map((t) => [t.name, t.name]), f.type)}
@@ -5326,6 +5366,13 @@
       }
       renderView();
       $(`#${el.id}`)?.focus();
+      return;
+    }
+    if (el.dataset.exportPeriod) {
+      ui.list.exportPeriod[el.dataset.exportPeriod] = el.value;
+      renderView();
+      const id = el.id;
+      if (id) $(`#${id}`)?.focus();
       return;
     }
     if (el.dataset.filter) {
