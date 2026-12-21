@@ -1423,6 +1423,92 @@
     return [cover, ...dataSheets];
   }
 
+﻿  function exportSalesPersonExcel(userId) {
+    try {
+      const person = team.find((u) => u.id === userId);
+      if (!person) { toast('Karyawan tidak ditemukan.', { tone: 'warn' }); return; }
+      const { from, to } = ui.report;
+      const period = !from && !to ? 'Semua waktu'
+        : `${from ? dFull.format(parseDay(from)) : 'awal'} - ${to ? dFull.format(parseDay(to)) : 'sekarang'}`;
+      const stamp = new Date();
+      const meta = `Sales: ${person.name} (${ROLE_LABEL[person.role] || person.role})  •  Periode: ${period}  •  Diekspor: ${dTime.format(stamp)} oleh ${user.name}`;
+      const mine = aliveProjects().filter((p) => (p.owners || []).includes(person.id));
+      const inPeriod = (p, stage) => enteredIn(p, stage, from, to);
+      const periodProjects = (!from && !to) ? mine.slice() : mine.filter((p) => ORDER.some((k) => inPeriod(p, k)));
+      const counts = {};
+      ORDER.forEach((k) => { counts[k] = mine.filter((p) => inPeriod(p, k)).length; });
+      const dealInPeriod = mine.filter((p) => inPeriod(p, 'deal'));
+      const dealValue = dealInPeriod.reduce((sum, p) => sum + dealOf(p), 0);
+
+      const cols = [
+        { h: 'No', w: 6, get: (r) => r.__rowNo },
+        { h: 'ID Project', w: 14, get: (p) => p.id || '-' },
+        { h: 'Nomor QL', w: 14, get: (p) => p.qlNo || '-' },
+        { h: 'Nomor PO', w: 14, get: (p) => p.poNo || '-' },
+        { h: 'Nama Project', w: 34, get: (p) => p.name || '-' },
+        { h: 'Tahap', w: 15, get: (p) => (STAGES[p.stage] ? STAGES[p.stage].label : (p.stage || '-')) },
+        { h: 'Tipe Project', w: 20, get: (p) => p.type || '-' },
+        { h: 'Kategori', w: 20, get: (p) => p.subtype || '-' },
+        { h: 'Entitas', w: 24, get: (p) => (p.entity ? `${p.entity} - ${entityName(p.entity)}` : '-') },
+        { h: 'Client', w: 26, get: (p) => clientOf(p).name || '-' },
+        { h: 'PIC Client', w: 20, get: (p) => clientOf(p).pic || '-' },
+        { h: 'WhatsApp Client', w: 18, get: (p) => (clientOf(p).wa ? waPretty(clientOf(p).wa) : '-') },
+        { h: 'Jenis Lead', w: 12, get: (p) => (LEAD_BY_ID[p.lead] ? LEAD_BY_ID[p.lead].label : '-') },
+        { h: 'Sumber Lead', w: 18, get: (p) => p.source || '-' },
+        { h: 'Status QL', w: 18, get: (p) => (QL_BY_ID[p.qlStatus] ? QL_BY_ID[p.qlStatus].label : '-') },
+        { h: 'Nilai Penawaran', kind: 'rp', total: 1, get: (p) => p.offer || 0 },
+        { h: 'Nominal Deal', kind: 'rp', total: 1, get: (p) => (p.stage === 'deal' ? dealOf(p) : 0) },
+        { h: 'Tgl Kegiatan Mulai', kind: 'date', get: (p) => p.start || '' },
+        { h: 'Tgl Kegiatan Selesai', kind: 'date', get: (p) => p.end || p.start || '' },
+        { h: 'Masuk Lead', kind: 'date', get: (p) => stageAt(p, 'lead') || p.createdAt || '' },
+        { h: 'Masuk Proses QL', kind: 'date', get: (p) => stageAt(p, 'ql') },
+        { h: 'Tanggal Deal', kind: 'date', get: (p) => stageAt(p, 'deal') },
+        { h: 'Tanggal Tidak Deal', kind: 'date', get: (p) => stageAt(p, 'lost') },
+        { h: 'PIC Project', w: 24, get: (p) => ownerNames(p) || '-' },
+        { h: 'Catatan Terakhir', w: 30, get: (p) => lastNote(p) || '-' },
+      ];
+
+      const sorted = periodProjects.slice().sort((a, b) => (a.stageChangedAt < b.stageChangedAt ? 1 : -1));
+      const numbered = sorted.map((p, i) => ({ ...p, __rowNo: i + 1 }));
+
+      const summaryCols = [
+        { h: 'Keterangan', w: 36, get: (r) => r.label },
+        { h: 'Nilai', w: 42, get: (r) => r.value },
+      ];
+      const summaryRows = [
+        { label: 'Nama Sales', value: person.name },
+        { label: 'Role', value: ROLE_LABEL[person.role] || person.role || '-' },
+        { label: 'Periode', value: period },
+        { label: 'Lead Masuk (periode)', value: String(counts.lead) },
+        { label: 'Proses QL (periode)', value: String(counts.ql) },
+        { label: 'Deal (periode)', value: String(counts.deal) },
+        { label: 'Tidak Deal (periode)', value: String(counts.lost) },
+        { label: 'Total Nilai Deal (periode)', value: rpFull(dealValue) },
+        { label: 'Jumlah Project (ditampilkan)', value: String(sorted.length) },
+      ];
+
+      const sheets = [
+        { name: 'Ringkasan', title: `Laporan Sales - ${person.name}`, subtitle: meta, columns: summaryCols, rows: summaryRows, tabColor: 'FF1D4FC4' },
+        { name: 'Project Sales', title: `Daftar Project - ${person.name}`, subtitle: meta, columns: cols, rows: numbered, tabColor: 'FF0E1A2B' },
+      ];
+
+      const tabColors = { lead: 'FF4A7BA8', ql: 'FFB7791F', deal: 'FF1F8A4C', lost: 'FFB03A2E' };
+      ORDER.forEach((k) => {
+        const stRows = mine.filter((p) => inPeriod(p, k))
+          .sort((a, b) => (a.stageChangedAt < b.stageChangedAt ? 1 : -1))
+          .map((p, i) => ({ ...p, __rowNo: i + 1 }));
+        sheets.push({ name: STAGES[k].label, title: `${STAGES[k].label} - ${person.name}`, subtitle: meta, columns: cols, rows: stRows, tabColor: tabColors[k] });
+      });
+
+      const safeName = String(person.name || 'sales').replace(/[\\/:*?"<>|]+/g, '-').trim();
+      downloadBlob(buildWorkbook(sheets), `Laporan-Sales-${safeName}-${todayISO()}.xlsx`);
+      toast(`Excel sales diekspor: ${person.name} (${sheets.length} sheet). Periode: ${period}.`, { tone: 'ok' });
+    } catch (err) {
+      console.error('Export Excel sales gagal:', err);
+      toast(`Gagal export Excel sales: ${err && err.message ? err.message : 'kesalahan tidak dikenal'}.`, { tone: 'warn' });
+    }
+  }
+
   function exportExcel() {
     try {
       const sheets = buildReportSheets();
@@ -1734,6 +1820,7 @@
             <th class="c-num">Deal</th>
             <th class="c-num">Tidak Deal</th>
             <th class="c-offer">Nilai deal</th>
+            <th class="c-act">Export</th>
           </tr></thead>
           <tbody>${rows.map((r) => `
             <tr class="row is-flat">
@@ -1749,6 +1836,7 @@
               <td class="c-num" data-th="Deal"><span class="num${r.deal ? ' is-paid' : ''}">${r.deal}</span></td>
               <td class="c-num" data-th="Tidak Deal"><span class="num">${r.lost}</span></td>
               <td class="c-offer" data-th="Nilai deal"><span class="mono${r.value ? '' : ' muted'}">${esc(rpShort(r.value))}</span></td>
+              <td class="c-act" data-th="Export"><button type="button" class="btn btn-sm" data-action="export-sales-person" data-user="${esc(r.u.id)}">${icon('download')}Excel</button></td>
             </tr>`).join('')}</tbody>
         </table>
       </div>`}
@@ -4866,6 +4954,7 @@
       else if (a === 'sample') openGuarded('createProject', loadSample);
       else if (a === 'sample-data') loadSampleFromMenu();
       else if (a === 'export-excel') exportExcel();
+      else if (a === 'export-sales-person') exportSalesPersonExcel(act.dataset.user);
       else if (a === 'sort-dir') { ui.list.sortDir *= -1; ui.list.page = 1; saveUiPrefs(); renderView(); }
       else if (a === 'c-sort-dir') { ui.clientList.sortDir *= -1; ui.clientList.page = 1; renderView(); }
       else if (a === 'filter-stat') {
