@@ -1423,7 +1423,89 @@
     return [cover, ...dataSheets];
   }
 
-﻿  function exportSalesPersonExcel(userId) {
+﻿﻿  function exportMyProjectsExcel() {
+    try {
+      if (!ui.list.filters.mine) {
+        toast('Aktifkan "Project milik saya" dulu untuk export project Anda.', { tone: 'warn' });
+        return;
+      }
+      const mine = aliveProjects().slice().sort((a, b) => {
+        const da = a.createdAt || a.stageChangedAt || '';
+        const dbb = b.createdAt || b.stageChangedAt || '';
+        return String(da).localeCompare(String(dbb)); // lama teratas, terbaru bawah
+      });
+      const stamp = new Date();
+      const meta = `Project milik: ${user.name} (${ROLE_LABEL[user.role] || user.role})  •  Diekspor: ${dTime.format(stamp)}  •  Urutan: data lama ke terbaru`;
+      const cols = [
+        { h: 'No', w: 6, get: (r) => r.__rowNo },
+        { h: 'ID Project', w: 14, get: (p) => p.id || '-' },
+        { h: 'Nomor QL', w: 14, get: (p) => p.qlNo || '-' },
+        { h: 'Nomor PO', w: 14, get: (p) => p.poNo || '-' },
+        { h: 'Nama Project', w: 34, get: (p) => p.name || '-' },
+        { h: 'Tahap', w: 16, get: (p) => (STAGES[p.stage] ? STAGES[p.stage].label : (p.stage || '-')) },
+        { h: 'Tipe Project', w: 20, get: (p) => p.type || '-' },
+        { h: 'Kategori', w: 20, get: (p) => p.subtype || '-' },
+        { h: 'Entitas', w: 24, get: (p) => (p.entity ? `${p.entity} - ${entityName(p.entity)}` : '-') },
+        { h: 'Client', w: 26, get: (p) => clientOf(p).name || '-' },
+        { h: 'PIC Client', w: 20, get: (p) => clientOf(p).pic || '-' },
+        { h: 'WhatsApp Client', w: 18, get: (p) => (clientOf(p).wa ? waPretty(clientOf(p).wa) : '-') },
+        { h: 'Jenis Lead', w: 12, get: (p) => (LEAD_BY_ID[p.lead] ? LEAD_BY_ID[p.lead].label : '-') },
+        { h: 'Sumber Lead', w: 18, get: (p) => p.source || '-' },
+        { h: 'Status QL', w: 18, get: (p) => (QL_BY_ID[p.qlStatus] ? QL_BY_ID[p.qlStatus].label : '-') },
+        { h: 'Nilai Penawaran', kind: 'rp', total: 1, get: (p) => p.offer || 0 },
+        { h: 'Nominal Deal', kind: 'rp', total: 1, get: (p) => (p.stage === 'deal' ? dealOf(p) : 0) },
+        { h: 'Tgl Kegiatan Mulai', kind: 'date', get: (p) => p.start || '' },
+        { h: 'Tgl Kegiatan Selesai', kind: 'date', get: (p) => p.end || p.start || '' },
+        { h: 'Tanggal Dibuat', kind: 'date', get: (p) => p.createdAt || '' },
+        { h: 'Masuk Lead', kind: 'date', get: (p) => stageAt(p, 'lead') || p.createdAt || '' },
+        { h: 'Masuk Proses QL', kind: 'date', get: (p) => stageAt(p, 'ql') },
+        { h: 'Tanggal Deal', kind: 'date', get: (p) => stageAt(p, 'deal') },
+        { h: 'Tanggal Tidak Deal', kind: 'date', get: (p) => stageAt(p, 'lost') },
+        { h: 'PIC Project', w: 24, get: (p) => ownerNames(p) || '-' },
+        { h: 'Catatan Terakhir', w: 32, get: (p) => lastNote(p) || '-' },
+      ];
+      const numbered = mine.map((p, i) => ({ ...p, __rowNo: i + 1 }));
+      const counts = { lead: 0, ql: 0, deal: 0, lost: 0 };
+      mine.forEach((p) => { if (counts[p.stage] !== undefined) counts[p.stage] += 1; });
+      const totalDeal = mine.filter((p) => p.stage === 'deal').reduce((s, p) => s + dealOf(p), 0);
+
+      const summaryCols = [
+        { h: 'Keterangan', w: 36, get: (r) => r.label },
+        { h: 'Nilai', w: 42, get: (r) => r.value },
+      ];
+      const summaryRows = [
+        { label: 'Nama', value: user.name || '-' },
+        { label: 'Role', value: ROLE_LABEL[user.role] || user.role || '-' },
+        { label: 'Tanggal Export', value: dTime.format(stamp) },
+        { label: 'Urutan Data', value: 'Data lama teratas, data terbaru paling bawah' },
+        { label: 'Total Project (milik saya)', value: String(mine.length) },
+        { label: 'Lead Masuk', value: String(counts.lead) },
+        { label: 'Proses QL', value: String(counts.ql) },
+        { label: 'Deal', value: String(counts.deal) },
+        { label: 'Tidak Deal', value: String(counts.lost) },
+        { label: 'Total Nilai Deal', value: rpFull(totalDeal) },
+      ];
+
+      const sheets = [
+        { name: 'Ringkasan', title: `Project Milik Saya - ${user.name}`, subtitle: meta, columns: summaryCols, rows: summaryRows, tabColor: 'FF1D4FC4' },
+        { name: 'Semua Project', title: `Daftar Project Milik Saya - ${user.name}`, subtitle: meta, columns: cols, rows: numbered, tabColor: 'FF0E1A2B' },
+      ];
+      const tabColors = { lead: 'FF4A7BA8', ql: 'FFB7791F', deal: 'FF1F8A4C', lost: 'FFB03A2E' };
+      ORDER.forEach((k) => {
+        const rows = mine.filter((p) => p.stage === k).map((p, i) => ({ ...p, __rowNo: i + 1 }));
+        sheets.push({ name: STAGES[k].label, title: `${STAGES[k].label} - ${user.name}`, subtitle: meta, columns: cols, rows, tabColor: tabColors[k] });
+      });
+
+      const safeName = String(user.name || 'user').replace(/[\\/:*?"<>|]+/g, '-').trim();
+      downloadBlob(buildWorkbook(sheets), `Project-Milik-Saya-${safeName}-${todayISO()}.xlsx`);
+      toast(`Excel project milik saya diekspor (${mine.length} project).`, { tone: 'ok' });
+    } catch (err) {
+      console.error('Export project milik saya gagal:', err);
+      toast(`Gagal export Excel: ${err && err.message ? err.message : 'kesalahan tidak dikenal'}.`, { tone: 'warn' });
+    }
+  }
+
+  function exportSalesPersonExcel(userId) {
     try {
       const person = team.find((u) => u.id === userId);
       if (!person) { toast('Karyawan tidak ditemukan.', { tone: 'warn' }); return; }
@@ -2034,6 +2116,7 @@
     const subs = subtypeOptions();
     return `<section class="list-tools" aria-label="Filter dan urutan project">
       <button type="button" class="btn btn-sm${f.mine ? ' btn-primary' : ''}" data-action="toggle-mine" aria-pressed="${f.mine ? 'true' : 'false'}">Project milik saya</button>
+      ${f.mine ? `<button type="button" class="btn btn-sm" data-action="export-my-projects">${icon('download')}Export Excel (Project Saya)</button>` : ''}
       ${stage ? '' : sel('stage', 'Tahap', ORDER.map((k) => [k, STAGES[k].label]), f.stage)}
       ${sel('lead', 'Jenis lead', LEAD_KINDS.map((k) => [k.id, k.label]), f.lead)}
       ${sel('type', 'Tipe project', PROJECT_TYPES.map((t) => [t.name, t.name]), f.type)}
@@ -4955,6 +5038,7 @@
       else if (a === 'sample-data') loadSampleFromMenu();
       else if (a === 'export-excel') exportExcel();
       else if (a === 'export-sales-person') exportSalesPersonExcel(act.dataset.user);
+      else if (a === 'export-my-projects') exportMyProjectsExcel();
       else if (a === 'sort-dir') { ui.list.sortDir *= -1; ui.list.page = 1; saveUiPrefs(); renderView(); }
       else if (a === 'c-sort-dir') { ui.clientList.sortDir *= -1; ui.clientList.page = 1; renderView(); }
       else if (a === 'filter-stat') {
