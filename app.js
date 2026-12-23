@@ -147,6 +147,26 @@
     { id: 'proses', label: 'Sedang dikerjakan', desc: 'Penawaran, survei, atau gambar sedang dikerjakan.' },
     { id: 'review', label: 'Sedang direview', desc: 'Penawaran sudah di tangan client, menunggu review client.' },
   ];
+
+  const FOLLOWUP_CHANNELS = [
+    { id: 'wa', label: 'WhatsApp' },
+    { id: 'telp', label: 'Telepon' },
+    { id: 'visit', label: 'Visit' },
+    { id: 'email', label: 'Email' },
+    { id: 'meeting', label: 'Meeting' },
+    { id: 'lainnya', label: 'Lainnya' },
+  ];
+  const FOLLOWUP_RESULTS = [
+    { id: 'no_response', label: 'Belum ada respon' },
+    { id: 'replied', label: 'Sudah dibalas' },
+    { id: 'asked_time', label: 'Minta waktu' },
+    { id: 'not_interested', label: 'Tidak tertarik' },
+    { id: 'meeting_set', label: 'Jadwalkan meeting' },
+    { id: 'sent_offer', label: 'Kirim penawaran' },
+    { id: 'other', label: 'Lainnya' },
+  ];
+  const FOLLOWUP_CHANNEL_BY_ID = Object.fromEntries(FOLLOWUP_CHANNELS.map((x) => [x.id, x]));
+  const FOLLOWUP_RESULT_BY_ID = Object.fromEntries(FOLLOWUP_RESULTS.map((x) => [x.id, x]));
   const QL_BY_ID = Object.fromEntries(QL_STATUS.map((s) => [s.id, s]));
   const qlIcon = (id) => (id === 'belum' ? 'pause' : 'spin');
 
@@ -2913,6 +2933,48 @@
   }
 
   // ----- Panel detail -----
+  function followupSection(p) {
+    const list = Array.isArray(p.followups) ? p.followups.slice().sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))) : [];
+    const canLog = can('editProject', p) || can('moveToQl', p) || can('editDocs', p); // PIC/role yang memang pegang
+    const rows = list.length ? `<ol class="timeline">${list.map((f) => {
+      const ch = FOLLOWUP_CHANNEL_BY_ID[f.channel]?.label || f.channel || '-';
+      const res = FOLLOWUP_RESULT_BY_ID[f.result]?.label || f.result || '-';
+      return `<li>
+        <span class="tl-mark sq--${p.stage}" aria-hidden="true"></span>
+        <div>
+          <p class="tl-stage">${esc(res)} <span class="muted">•</span> <span class="mono">${esc(ch)}</span></p>
+          <time class="tl-time mono" datetime="${esc(f.at || '')}">${f.at ? dTime.format(new Date(f.at)) : '-'}</time>
+          ${f.by ? `<p class="tl-by">oleh ${esc(teamName(f.by))}</p>` : ''}
+          ${f.note ? `<p class="tl-note">${esc(f.note)}</p>` : ''}
+        </div>
+      </li>`;
+    }).join('')}</ol>` : '<p class="muted">Belum ada log follow-up. Catat setiap percobaan kontak agar progres jelas.</p>';
+
+    const form = canLog ? `
+      <div class="followup-form" style="margin-top:10px; display:grid; gap:8px;">
+        <div class="pick" style="grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;">
+          <label class="field"><span class="field-label">Channel</span>
+            <select id="fu-channel">${FOLLOWUP_CHANNELS.map((c)=>`<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}</select>
+          </label>
+          <label class="field"><span class="field-label">Hasil</span>
+            <select id="fu-result">${FOLLOWUP_RESULTS.map((r)=>`<option value="${esc(r.id)}">${esc(r.label)}</option>`).join('')}</select>
+          </label>
+        </div>
+        <label class="field"><span class="field-label">Catatan follow-up</span>
+          <textarea id="fu-note" rows="2" maxlength="500" placeholder="Contoh: WA dikirim jam 10.00, belum dibalas."></textarea>
+        </label>
+        <div class="move-row">
+          <button type="button" class="btn btn-sm btn-primary" data-action="add-followup" data-id="${esc(p.id)}">Simpan log follow-up</button>
+        </div>
+      </div>` : '';
+
+    return `<section class="d-sec"><h3>Log Follow-up</h3>
+      <p class="muted" style="margin-bottom:8px;">Wajib catat setiap percobaan kontak. Jangan hanya "belum ada respon" tanpa bukti log.</p>
+      ${form}
+      <div style="margin-top:12px;">${rows}</div>
+    </section>`;
+  }
+
   function renderDetail() {
     const p = find(ui.detailId);
     if (!p) {
@@ -3051,6 +3113,7 @@
       clientKv.map(([t, v]) => `<dt>${t}</dt><dd>${v}</dd>`).join('')}</dl></section>
         ${p.desc ? `<section class="d-sec"><h3>Deskripsi</h3><p class="notes">${esc(p.desc)}</p></section>` : ''}
         <section class="d-sec"><h3>PIC project</h3>${ownerList}</section>
+        ${followupSection(p)}
         <section class="d-sec"><h3>Riwayat tahap</h3><ol class="timeline">${history}</ol></section>
       </div>
       <footer class="drawer-foot">
@@ -5079,6 +5142,33 @@
       else if (a === 'export-excel') exportExcel();
       else if (a === 'export-sales-person') exportSalesPersonExcel(act.dataset.user);
       else if (a === 'export-my-projects') exportMyProjectsExcel();
+      else if (a === 'add-followup') {
+        const p = find(act.dataset.id);
+        if (!p) return;
+        if (!(can('editProject', p) || can('moveToQl', p) || can('editDocs', p))) {
+          toast(denyReason('editProject', p), { tone: 'warn' });
+          return;
+        }
+        const channel = ($('#fu-channel')?.value || '').trim();
+        const result = ($('#fu-result')?.value || '').trim();
+        const note = ($('#fu-note')?.value || '').trim();
+        if (!channel) { toast('Pilih channel follow-up.', { tone: 'warn' }); $('#fu-channel')?.focus(); return; }
+        if (!result) { toast('Pilih hasil follow-up.', { tone: 'warn' }); $('#fu-result')?.focus(); return; }
+        if (!note) { toast('Isi catatan follow-up singkat.', { tone: 'warn' }); $('#fu-note')?.focus(); return; }
+        if (!Array.isArray(p.followups)) p.followups = [];
+        p.followups.push({
+          id: `fu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+          at: new Date().toISOString(),
+          channel,
+          result,
+          note,
+          by: user.id,
+        });
+        audit(p.id, 'followup.add', `${FOLLOWUP_CHANNEL_BY_ID[channel]?.label || channel}: ${FOLLOWUP_RESULT_BY_ID[result]?.label || result}`);
+        save();
+        renderDetail();
+        toast('Log follow-up tersimpan.', { tone: 'ok' });
+      }
       else if (a === 'sort-dir') { ui.list.sortDir *= -1; ui.list.page = 1; saveUiPrefs(); renderView(); }
       else if (a === 'c-sort-dir') { ui.clientList.sortDir *= -1; ui.clientList.page = 1; renderView(); }
       else if (a === 'filter-stat') {
